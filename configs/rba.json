@@ -1,0 +1,11 @@
+{
+  "features": {
+    "min_history": 1,
+    "population_features": true,
+    "exclude": ["group:time", "group:failure"],
+    "include_categorical": false
+  },
+  "fusion": {
+    "alert_rate": 0.02
+  }
+}

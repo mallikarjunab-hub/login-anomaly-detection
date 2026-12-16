@@ -1,0 +1,34 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.venv-*/
+
+# Runtime data (database, keys, uploads, trained models, reports)
+data/*.db
+data/*.db-*
+data/secrets/
+data/uploads/
+artifacts/
+# public RBA download (~10 GB), rebuilt by backend/scripts/explore_rba.py
+data/external/
+
+# Frontend
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/next-env.d.ts
+frontend/*.tsbuildinfo
+frontend/playwright-report/
+frontend/test-results/
+
+# Local environment
+.env
+.env.local
+frontend/.env.local
+.DS_Store

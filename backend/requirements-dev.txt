@@ -1,0 +1,8 @@
+# development / QA tooling (on top of requirements.txt)
+-r requirements.txt
+ruff==0.17.7
+mypy==1.19.1
+pandas-stubs==2.2.2.240807
+bandit==1.8.6
+pytest-cov==7.1.0
+pip-audit==2.9.0

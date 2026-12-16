@@ -1,0 +1,23 @@
+# Python 3.12 (3.10+ needed for the security fixes below). Versions verified together with `make test-all`.
+fastapi==0.168.1
+uvicorn[standard]==0.57.0
+python-multipart==0.0.34
+pydantic==2.13.5
+pandas==2.3.3
+numpy==2.0.2
+scikit-learn==1.6.1   # kept: saved models are scikit-learn pickles
+tensorflow==2.20.0
+keras==3.16.0
+joblib==1.5.3
+PyJWT==2.15.1         # dashboard sign-in tokens (HS256)
+matplotlib==3.11.2
+# transitive packages pinned at releases with known CVEs fixed (pip-audit)
+starlette==1.10.0
+anyio==4.16.0
+pillow==13.0.0
+python-dotenv==1.2.4
+requests==2.34.2
+urllib3==2.8.1
+# testing
+pytest==9.2.0
+httpx==0.28.1
