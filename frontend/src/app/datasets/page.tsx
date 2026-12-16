@@ -3,7 +3,7 @@
 import { useRef, useState, type DragEvent } from "react";
 import { Activity, ChevronRight, CircleCheck, CircleX, Download, FileText, Info, Trash2, TriangleAlert, Upload } from "lucide-react";
 import { api, ApiError, saveBlob, validationReportFrom } from "@/lib/api";
-import { refreshSummary, useAsync } from "@/lib/hooks";
+import { refreshSummary, useAsync, useServerLimits } from "@/lib/hooks";
 import { ATTRIBUTE_LABELS, fmtInt, fmtRange } from "@/lib/format";
 import type { Dataset, ValidationReport } from "@/lib/types";
 import { usePageHeader } from "@/components/layout/PageHeader";
@@ -16,7 +16,6 @@ import { useToast } from "@/components/ui/Toast";
 import { SampleDataModal } from "@/components/features/SampleDataModal";
 import { ConfirmModal } from "@/components/features/ConfirmModal";
 
-const MAX_MB = 100;
 
 const EXPECTED: Array<{ attr: string; accepted: string; need: "Required" | "Optional" | "Evaluation" }> = [
   { attr: "User ID", accepted: "user_id, username, account", need: "Required" },
@@ -38,6 +37,7 @@ export default function DatasetsPage() {
   const datasets = useAsync(() => api.datasets(), []);
   const [file, setFile] = useState<File | null>(null);
   const [name, setName] = useState("");
+  const limits = useServerLimits();  // the server's upload limit (LAD_MAX_UPLOAD_MB), not a copy of it
   // The name follows the chosen file until the user types their own; then a new file keeps the typed name.
   const [nameEdited, setNameEdited] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
@@ -53,7 +53,7 @@ export default function DatasetsPage() {
     setFileError(null);
     if (!f) return;
     if (!/\.csv$/i.test(f.name)) { setFileError("Only .csv files are accepted."); return; }
-    if (f.size > MAX_MB * 1024 * 1024) { setFileError(`File is larger than ${MAX_MB} MB.`); return; }
+    if (limits && f.size > limits.max_upload_mb * 1024 * 1024) { setFileError(`File is larger than ${limits.max_upload_mb} MB.`); return; }
     setFile(f);
     setProgress(null);
     if (!nameEdited) setName(f.name.replace(/\.csv$/i, ""));
@@ -98,7 +98,7 @@ export default function DatasetsPage() {
             onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)} onDrop={onDrop}>
             <span className="icon-tile tone-brand" aria-hidden><Upload size={20} /></span>
             <span className="t-small-strong">Drop a CSV file here or <span className="c-brand">browse</span></span>
-            <span className="t-caption c-muted">.csv only · max {MAX_MB} MB · header row required · raw file is never stored</span>
+            <span className="t-caption c-muted">.csv only{limits ? ` · max ${limits.max_upload_mb} MB` : ""} · header row required · raw file is never stored</span>
             <input ref={inputRef} type="file" accept=".csv,text/csv" hidden onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }} />
           </div>
           {fileError ? <span className="field-error" role="alert">{fileError}</span> : null}

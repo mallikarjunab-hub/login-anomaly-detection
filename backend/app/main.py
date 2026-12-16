@@ -160,6 +160,8 @@ def health():
         "session_minutes": get_settings().jwt_ttl_minutes,
         # lets the sign-in screen explain how to create the first account; reveals no names or emails
         "accounts_configured": accounts.count(active_only=True) > 0 if ok else None,
+        # the dashboard shows and pre-checks these; the server is what enforces them
+        "limits": {"max_upload_mb": get_settings().max_upload_mb, "min_password_length": accounts.MIN_PASSWORD},
     })
 
 

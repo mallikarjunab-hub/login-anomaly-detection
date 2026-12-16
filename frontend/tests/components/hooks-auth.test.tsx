@@ -129,7 +129,8 @@ describe("SignIn", () => {
   });
 
   it("shows the server's version and session length, and how to create the first account", async () => {
-    vi.spyOn(api, "health").mockResolvedValueOnce({ status: "ok", version: "9.9.9", database: "ok", active_model: null, session_minutes: 45, accounts_configured: false });
+    vi.spyOn(api, "health").mockResolvedValueOnce({ status: "ok", version: "9.9.9", database: "ok", active_model: null, session_minutes: 45, accounts_configured: false,
+      limits: { max_upload_mb: 100, min_password_length: 10 } });
     render(<SignIn onSuccess={() => {}} />);
     expect(await screen.findByText(/lasts 45 minutes/)).toBeInTheDocument();
     expect(screen.getByText(/v9\.9\.9/)).toBeInTheDocument();
