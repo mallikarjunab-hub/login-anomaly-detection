@@ -1,0 +1,47 @@
+{
+  "split": {
+    "train": 0.7,
+    "validation": 0.15,
+    "chronological": true
+  },
+  "features": {
+    "min_history": 1,
+    "population_features": true,
+    "include_categorical": false,
+    "exclude": [
+      "group:time",
+      "group:failure",
+      "group:ip",
+      "group:browser",
+      "group:device",
+      "location_new",
+      "location_change"
+    ]
+  },
+  "fusion": {
+    "alert_rate": 0.005
+  },
+  "tuning": {
+    "enabled": true,
+    "ae_architectures": [
+      [
+        8,
+        2
+      ],
+      [
+        8,
+        3
+      ],
+      [
+        16,
+        8,
+        2
+      ]
+    ],
+    "ae_noise_std": [
+      0.0,
+      0.1
+    ],
+    "metric": "roc_auc"
+  }
+}

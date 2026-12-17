@@ -59,6 +59,9 @@ export const auth = {
   },
 };
 
+/** Limits the server enforces, as it reports them (GET /health); the dashboard only mirrors them for early feedback. */
+export interface ServerLimits { max_upload_mb: number; min_password_length: number }
+
 export class ApiError extends Error {
   status: number;
   body: unknown;
@@ -208,7 +211,7 @@ export const api = {
   signIn: (email: string, password: string) =>
     request<LoginResponse>("POST", "/api/auth/login", { json: { email, password }, anonymous: true }),
   health: () => get<{ status: string; version: string; database: string; active_model: string | null; session_minutes: number;
-    accounts_configured: boolean | null }>("/health"),
+    accounts_configured: boolean | null; limits: ServerLimits }>("/health"),
   accounts: () => get<Account[]>("/api/accounts"),
   createAccount: (body: { email: string; name: string; password: string }) => request<Account>("POST", "/api/accounts", { json: body }),
   updateAccount: (id: number, body: { name?: string; active?: boolean; password?: string }) =>

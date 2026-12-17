@@ -54,6 +54,9 @@ def contextual_reasons(f: pd.DataFrame) -> List[List[str]]:
             r.append("login on a day the user rarely uses")
         if get(row, "device_global_rarity") >= math.log(20):
             r.append(f"device type seen in only {_share(get(row, 'device_global_rarity'))} of earlier logins to the service")
+        if get(row, "device_users_long_window") >= math.log1p(3):
+            r.append(f"this device signed in as {_inv(get(row, 'device_users_long_window'))} other accounts in the "
+                     "preceding 24h")
         if get(row, "is_failed") > 0:
             r.append("failed login attempt")
         if get(row, "failed_long_window") >= math.log1p(3):

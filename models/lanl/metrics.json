@@ -1,0 +1,299 @@
+{
+  "train": {
+    "isolation_forest": {
+      "precision": 0.0235,
+      "recall": 0.7634,
+      "f1": 0.0456,
+      "false_positive_rate": 0.0054,
+      "accuracy": 0.9946,
+      "support_abnormal": 503,
+      "support_normal": 2948259,
+      "flagged": 16324,
+      "confusion_matrix": {
+        "tp": 384,
+        "fp": 15940,
+        "tn": 2932319,
+        "fn": 119
+      },
+      "roc_auc": 0.9917,
+      "pr_auc": 0.0553
+    },
+    "isolation_forest_native": {
+      "precision": 0.0009,
+      "recall": 1.0,
+      "f1": 0.0017,
+      "false_positive_rate": 0.1948,
+      "accuracy": 0.8052,
+      "support_abnormal": 503,
+      "support_normal": 2948259,
+      "flagged": 574875,
+      "confusion_matrix": {
+        "tp": 503,
+        "fp": 574372,
+        "tn": 2373887,
+        "fn": 0
+      },
+      "roc_auc": 0.9917,
+      "pr_auc": 0.0553
+    },
+    "autoencoder": {
+      "precision": 0.004,
+      "recall": 0.1769,
+      "f1": 0.0079,
+      "false_positive_rate": 0.0075,
+      "accuracy": 0.9924,
+      "support_abnormal": 503,
+      "support_normal": 2948259,
+      "flagged": 22065,
+      "confusion_matrix": {
+        "tp": 89,
+        "fp": 21976,
+        "tn": 2926283,
+        "fn": 414
+      },
+      "roc_auc": 0.9785,
+      "pr_auc": 0.0054
+    },
+    "hybrid": {
+      "precision": 0.0234,
+      "recall": 0.7515,
+      "f1": 0.0453,
+      "false_positive_rate": 0.0054,
+      "accuracy": 0.9946,
+      "support_abnormal": 503,
+      "support_normal": 2948259,
+      "flagged": 16174,
+      "confusion_matrix": {
+        "tp": 378,
+        "fp": 15796,
+        "tn": 2932463,
+        "fn": 125
+      },
+      "roc_auc": 0.9899,
+      "pr_auc": 0.0824
+    },
+    "hybrid_insufficient_history": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "false_positive_rate": 0.0074,
+      "accuracy": 0.9907,
+      "support_abnormal": 10,
+      "support_normal": 5270,
+      "flagged": 39,
+      "confusion_matrix": {
+        "tp": 0,
+        "fp": 39,
+        "tn": 5231,
+        "fn": 10
+      }
+    },
+    "review_level": {
+      "flagged": 29331,
+      "abnormal_in_review": 1,
+      "normal_in_review": 29330,
+      "precision": 0.0,
+      "review_rate_of_normal": 0.00995,
+      "hybrid_recall": 0.7515,
+      "hybrid_or_review_recall": 0.7535
+    }
+  },
+  "validation": {
+    "isolation_forest": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "false_positive_rate": 0.005,
+      "accuracy": 0.995,
+      "support_abnormal": 1,
+      "support_normal": 631877,
+      "flagged": 3161,
+      "confusion_matrix": {
+        "tp": 0,
+        "fp": 3161,
+        "tn": 628716,
+        "fn": 1
+      },
+      "roc_auc": 0.9288,
+      "pr_auc": 0.0
+    },
+    "isolation_forest_native": {
+      "precision": 0.0,
+      "recall": 1.0,
+      "f1": 0.0,
+      "false_positive_rate": 0.1753,
+      "accuracy": 0.8247,
+      "support_abnormal": 1,
+      "support_normal": 631877,
+      "flagged": 110777,
+      "confusion_matrix": {
+        "tp": 1,
+        "fp": 110776,
+        "tn": 521101,
+        "fn": 0
+      },
+      "roc_auc": 0.9288,
+      "pr_auc": 0.0
+    },
+    "autoencoder": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "false_positive_rate": 0.005,
+      "accuracy": 0.995,
+      "support_abnormal": 1,
+      "support_normal": 631877,
+      "flagged": 3160,
+      "confusion_matrix": {
+        "tp": 0,
+        "fp": 3160,
+        "tn": 628717,
+        "fn": 1
+      },
+      "roc_auc": 0.8904,
+      "pr_auc": 0.0
+    },
+    "hybrid": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "false_positive_rate": 0.005,
+      "accuracy": 0.995,
+      "support_abnormal": 1,
+      "support_normal": 631877,
+      "flagged": 3160,
+      "confusion_matrix": {
+        "tp": 0,
+        "fp": 3160,
+        "tn": 628717,
+        "fn": 1
+      },
+      "roc_auc": 0.9069,
+      "pr_auc": 0.0
+    },
+    "hybrid_insufficient_history": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "false_positive_rate": 0.0,
+      "accuracy": 1.0,
+      "support_abnormal": 0,
+      "support_normal": 40,
+      "flagged": 0,
+      "confusion_matrix": {
+        "tp": 0,
+        "fp": 0,
+        "tn": 40,
+        "fn": 0
+      }
+    },
+    "review_level": {
+      "flagged": 3792,
+      "abnormal_in_review": 0,
+      "normal_in_review": 3792,
+      "precision": 0.0,
+      "review_rate_of_normal": 0.006,
+      "hybrid_recall": 0.0,
+      "hybrid_or_review_recall": 0.0
+    }
+  },
+  "test": {
+    "isolation_forest": {
+      "precision": 0.0039,
+      "recall": 0.3243,
+      "f1": 0.0078,
+      "false_positive_rate": 0.0048,
+      "accuracy": 0.9952,
+      "support_abnormal": 37,
+      "support_normal": 631841,
+      "flagged": 3042,
+      "confusion_matrix": {
+        "tp": 12,
+        "fp": 3030,
+        "tn": 628811,
+        "fn": 25
+      },
+      "roc_auc": 0.9683,
+      "pr_auc": 0.0142
+    },
+    "isolation_forest_native": {
+      "precision": 0.0003,
+      "recall": 1.0,
+      "f1": 0.0006,
+      "false_positive_rate": 0.1985,
+      "accuracy": 0.8015,
+      "support_abnormal": 37,
+      "support_normal": 631841,
+      "flagged": 125457,
+      "confusion_matrix": {
+        "tp": 37,
+        "fp": 125420,
+        "tn": 506421,
+        "fn": 0
+      },
+      "roc_auc": 0.9683,
+      "pr_auc": 0.0142
+    },
+    "autoencoder": {
+      "precision": 0.0034,
+      "recall": 0.1892,
+      "f1": 0.0067,
+      "false_positive_rate": 0.0032,
+      "accuracy": 0.9967,
+      "support_abnormal": 37,
+      "support_normal": 631841,
+      "flagged": 2050,
+      "confusion_matrix": {
+        "tp": 7,
+        "fp": 2043,
+        "tn": 629798,
+        "fn": 30
+      },
+      "roc_auc": 0.9279,
+      "pr_auc": 0.0014
+    },
+    "hybrid": {
+      "precision": 0.0039,
+      "recall": 0.3784,
+      "f1": 0.0078,
+      "false_positive_rate": 0.0056,
+      "accuracy": 0.9944,
+      "support_abnormal": 37,
+      "support_normal": 631841,
+      "flagged": 3551,
+      "confusion_matrix": {
+        "tp": 14,
+        "fp": 3537,
+        "tn": 628304,
+        "fn": 23
+      },
+      "roc_auc": 0.9485,
+      "pr_auc": 0.026
+    },
+    "hybrid_insufficient_history": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "false_positive_rate": 0.0,
+      "accuracy": 1.0,
+      "support_abnormal": 0,
+      "support_normal": 32,
+      "flagged": 0,
+      "confusion_matrix": {
+        "tp": 0,
+        "fp": 0,
+        "tn": 32,
+        "fn": 0
+      }
+    },
+    "review_level": {
+      "flagged": 2901,
+      "abnormal_in_review": 0,
+      "normal_in_review": 2901,
+      "precision": 0.0,
+      "review_rate_of_normal": 0.00459,
+      "hybrid_recall": 0.3784,
+      "hybrid_or_review_recall": 0.3784
+    }
+  }
+}

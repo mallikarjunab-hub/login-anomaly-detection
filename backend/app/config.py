@@ -77,12 +77,18 @@ class FeatureConfig(BaseModel):
     exclude: List[str] = Field(
         default_factory=list,
         description="Features to leave out, by name or group (group:time, group:failure, group:session, "
-                    "group:population). For data where a signal is unreliable, e.g. synthesised timestamps.")
+                    "group:population, group:ip, group:browser, group:device, group:fanout). For data where a signal is "
+                    "unreliable, e.g. synthesised timestamps.")
     population_features: bool = Field(
         False, description="Schema-v3 features: rarity of the login's country and device across all earlier logins. "
                            "They need no personal baseline, so they help where most users have little history (the RBA "
                            "data, configs/rba.json); off by default because they add false alarms on the synthetic "
                            "benchmark, where every user has a long history (docs/EXPERIMENTS.md).")
+    device_fanout: bool = Field(
+        False, description="Schema-v4 feature device_users_long_window: how many other accounts logged in from the "
+                           "same device within long_window_hours. Turn it on only when the device column identifies "
+                           "one machine (a hostname or device id, as in the LANL data, configs/lanl.json); with device "
+                           "types such as 'mobile' every login shares its device with thousands of accounts.")
     extended_features: bool = Field(
         True, description="Schema-v2 features: IP bursts / password spraying across users, new network, "
                           "circular hour deviation, per-user session-duration z-score (see docs/EXPERIMENTS.md).")

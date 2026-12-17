@@ -114,8 +114,14 @@ FEATURE_SPECS: Dict[str, Optional[str]] = {
     # population context (schema v3): how unusual the value is across *all* earlier logins to the service.
     # Needs no personal baseline, so it still informs logins of new users (see docs/DATASET_RBA.md).
     "country_global_rarity": "location", "device_global_rarity": "device",
+    # device fan-out (schema v4): how many *other* accounts logged in from this same device within the long window.
+    # One machine signing in as many accounts is credential stuffing or lateral movement (docs/DATASET_LANL.md).
+    "device_users_long_window": "device",
 }
 POPULATION_FEATURES = {"country_global_rarity", "device_global_rarity"}
+# Only meaningful when the device field identifies one machine (a hostname or device id), not a device type such as
+# "mobile", which thousands of accounts share by definition. Opt-in: FeatureConfig.device_fanout.
+DEVICE_FANOUT_FEATURES = {"device_users_long_window"}
 # Named groups for FeatureConfig.exclude ("group:<name>"), e.g. to drop signals a data set cannot support.
 FEATURE_GROUPS: Dict[str, Set[str]] = {
     "time": {"hour_sin", "hour_cos", "dow_sin", "dow_cos", "is_weekend", "hour_rarity", "dow_rarity",
@@ -123,6 +129,12 @@ FEATURE_GROUPS: Dict[str, Set[str]] = {
     "failure": {"is_failed", "failed_long_window", "consecutive_failed", "user_fail_rate"},
     "session": {"log_session_duration", "session_duration_zscore"},
     "population": set(POPULATION_FEATURES),
+    # per-attribute groups of the personal (per-user) signals, for data whose IPs, browsers or devices are unreliable
+    "ip": {"ip_change", "ip_new", "ip_rarity", "ip_shared_users", "ip_subnet_new", "ip_logins_short_window",
+           "ip_users_long_window"},
+    "browser": {"browser_change", "browser_new"},
+    "device": {"device_change", "device_new", "device_rarity"},
+    "fanout": set(DEVICE_FANOUT_FEATURES),
 }
 
 
@@ -144,7 +156,7 @@ EXTENDED_FEATURES = {
     "hour_circular_deviation", "ip_subnet_new", "ip_logins_short_window", "ip_users_long_window",
     "session_duration_zscore",
 }
-FEATURE_SCHEMA_VERSION = 3
+FEATURE_SCHEMA_VERSION = 4
 # Features that need an established baseline; neutralised for users with insufficient history.
 BASELINE_FEATURES = {
     "hour_rarity", "dow_rarity", "gap_zscore", "user_fail_rate",
@@ -156,11 +168,12 @@ CATEGORICAL_SOURCES = ("device", "browser")
 
 
 def feature_names_for(attributes: Iterable[str], extended: bool = True, population: bool = True,
-                      exclude: Iterable[str] = ()) -> List[str]:
+                      exclude: Iterable[str] = (), device_fanout: bool = True) -> List[str]:
     attrs, dropped = set(attributes), expand_exclusions(exclude)
     return [f for f, src in FEATURE_SPECS.items()
             if (src is None or src in attrs) and (extended or f not in EXTENDED_FEATURES)
-            and (population or f not in POPULATION_FEATURES) and f not in dropped]
+            and (population or f not in POPULATION_FEATURES)
+            and (device_fanout or f not in DEVICE_FANOUT_FEATURES) and f not in dropped]
 
 
 def global_surprise(count: int, total: int) -> float:
@@ -186,7 +199,8 @@ class ContextFeatureExtractor:
         self.config = config
         self.attributes = [a for a in attributes if a != "label"]
         self.feature_names = feature_names_for(self.attributes, getattr(config, "extended_features", True),
-                                               getattr(config, "population_features", False), getattr(config, "exclude", ()))
+                                               getattr(config, "population_features", False), getattr(config, "exclude", ()),
+                                               getattr(config, "device_fanout", False))
         if not self.feature_names:
             raise ValueError("every feature is excluded; keep at least one")
         self.schema_version = FEATURE_SCHEMA_VERSION
@@ -194,6 +208,10 @@ class ContextFeatureExtractor:
         self.ip_users: Dict[str, Set[str]] = {}
         # rolling (timestamp, user) events per IP over the long window, across all users
         self.ip_recent: Dict[str, Deque] = {}
+        # rolling (timestamp, user) events per device over the long window, and the users in each window with
+        # their event counts (so "distinct other users" is O(1)); filled only when the fan-out feature is on
+        self.device_recent: Dict[str, Deque] = {}
+        self.device_recent_users: Dict[str, Counter] = {}
         # population counts behind the *_global_rarity features
         self.country_counts: Counter = Counter()
         self.device_counts: Counter = Counter()
@@ -202,6 +220,8 @@ class ContextFeatureExtractor:
 
     def __setstate__(self, state):
         state.setdefault("ip_recent", {})
+        state.setdefault("device_recent", {})
+        state.setdefault("device_recent_users", {})
         state.setdefault("country_counts", Counter())
         state.setdefault("device_counts", Counter())
         state.setdefault("schema_version", 1)
@@ -221,6 +241,10 @@ class ContextFeatureExtractor:
         users = self.users if update_state else {k: _copy_state(v) for k, v in self.users.items()}
         ip_users = self.ip_users if update_state else {k: set(v) for k, v in self.ip_users.items()}
         ip_recent = self.ip_recent if update_state else {k: deque(v) for k, v in self.ip_recent.items()}
+        fanout = "device_users_long_window" in self.feature_names
+        device_recent = self.device_recent if update_state else {k: deque(v) for k, v in self.device_recent.items()}
+        device_recent_users = (self.device_recent_users if update_state
+                               else {k: Counter(v) for k, v in self.device_recent_users.items()})
         country_counts = self.country_counts if update_state else Counter(self.country_counts)
         device_counts = self.device_counts if update_state else Counter(self.device_counts)
         country_total, device_total = sum(country_counts.values()), sum(device_counts.values())
@@ -246,6 +270,9 @@ class ContextFeatureExtractor:
                 since_sweep = 0
                 for key in [k for k, dq in ip_recent.items() if not dq or ts - dq[-1][0] > long_w]:
                     del ip_recent[key]
+                for key in [k for k, dq in device_recent.items() if not dq or ts - dq[-1][0] > long_w]:
+                    del device_recent[key]
+                    device_recent_users.pop(key, None)
             st = users.get(user)
             if st is None:
                 st = users[user] = UserState(first_ts=ts)
@@ -268,7 +295,7 @@ class ContextFeatureExtractor:
             f["dow_sin"], f["dow_cos"] = math.sin(TWO_PI * dow / 7), math.cos(TWO_PI * dow / 7)
             f["is_weekend"] = float(dow >= 5)
             f["logins_long_window"] = math.log1p(len(st.recent))
-            f["logins_short_window"] = math.log1p(sum(1 for t in st.recent if ts - t <= short_w))
+            f["logins_short_window"] = math.log1p(_count_within(reversed(st.recent), ts, short_w))
             hours_since = (ts - st.last_ts).total_seconds() / 3600.0 if st.last_ts is not None else None
             log_gap = math.log1p(max(hours_since, 0.0)) if hours_since is not None else math.log1p(cfg.long_window_hours)
             f["log_hours_since_last"] = log_gap
@@ -301,7 +328,7 @@ class ContextFeatureExtractor:
                 if dq:
                     while dq and ts - dq[0][0] > long_w:
                         dq.popleft()
-                    f["ip_logins_short_window"] = math.log1p(sum(1 for t, _ in dq if ts - t <= short_w))
+                    f["ip_logins_short_window"] = math.log1p(_count_within((t for t, _ in reversed(dq)), ts, short_w))
                     f["ip_users_long_window"] = math.log1p(len({u for _, u in dq} - {user}))
             if "location" in has and _present(loc):
                 country = _country(loc)
@@ -318,6 +345,16 @@ class ContextFeatureExtractor:
                 f["device_new"] = float(st.devices[dev] == 0 and n > 0)
                 f["device_rarity"] = 1.0 - st.devices[dev] / n if n else 0.0
                 f["device_global_rarity"] = global_surprise(device_counts[dev], device_total)
+                if fanout:
+                    dq = device_recent.get(dev)
+                    if dq:
+                        seen = device_recent_users[dev]
+                        while dq and ts - dq[0][0] > long_w:
+                            _, old = dq.popleft()
+                            seen[old] -= 1
+                            if seen[old] <= 0:
+                                del seen[old]
+                        f["device_users_long_window"] = math.log1p(len(seen) - (1 if user in seen else 0))
             if "browser" in has and _present(brw):
                 f["browser_change"] = float(st.last_browser is not None and brw != st.last_browser)
                 f["browser_new"] = float(st.browsers[brw] == 0 and n > 0)
@@ -383,6 +420,9 @@ class ContextFeatureExtractor:
                 device_total += 1
                 st.devices[dev] += 1
                 st.last_device = dev
+                if fanout:
+                    device_recent.setdefault(dev, deque()).append((ts, user))
+                    device_recent_users.setdefault(dev, Counter())[user] += 1
             if _present(brw):
                 st.browsers[brw] += 1
                 st.last_browser = brw
@@ -469,6 +509,21 @@ def hour_density_surprise(hour_hist: np.ndarray, n: int, hour: float, bandwidth:
     d = np.abs((hour - _BIN_CENTRES + 12.0) % 24.0 - 12.0)
     density = (float(hour_hist @ np.exp(-0.5 * (d / bandwidth) ** 2)) + 0.05) / (n + 1.0)
     return -math.log(density)
+
+
+def _count_within(newest_first: Iterable[pd.Timestamp], ts: pd.Timestamp, window: pd.Timedelta) -> int:
+    """How many of the timestamps, given newest first, are at most ``window`` before ``ts``.
+
+    The rolling windows are kept in time order, so the count can stop at the first timestamp outside the window.
+    Scanning the whole long window instead is quadratic for accounts with thousands of logins a day (measured on the
+    LANL data: 8.6 of every 10.6 seconds of feature extraction).
+    """
+    n = 0
+    for t in newest_first:
+        if ts - t > window:
+            break
+        n += 1
+    return n
 
 
 def _usual_window(st: UserState, tolerance: int) -> List[int]:

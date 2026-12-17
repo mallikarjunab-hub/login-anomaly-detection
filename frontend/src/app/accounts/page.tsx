@@ -3,7 +3,7 @@
 import { useState, useSyncExternalStore } from "react";
 import { KeyRound, UserPlus } from "lucide-react";
 import { api, ApiError, auth } from "@/lib/api";
-import { useAsync } from "@/lib/hooks";
+import { useAsync, useServerLimits } from "@/lib/hooks";
 import { fmtDateTime } from "@/lib/format";
 import type { Account } from "@/lib/types";
 import { usePageHeader } from "@/components/layout/PageHeader";
@@ -18,9 +18,14 @@ import { Notice } from "@/components/ui/Notice";
 import { EmptyState, ErrorState, LoadingCard } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 
-const MIN_PASSWORD = 10;  // same rule as the server (app/services/accounts.py); the server is the one that enforces it
 const EMAIL = /^[^@\s]+@[^@\s.]+(\.[^@\s.]+)+$/;
-const pwError = (p: string) => (p.length < MIN_PASSWORD ? `At least ${MIN_PASSWORD} characters.` : !p.trim() ? "Not only spaces." : null);
+/** Early check against the server's own minimum (GET /health); the server enforces it either way. */
+function usePasswordRule() {
+  const min = useServerLimits()?.min_password_length;
+  const error = (p: string) => (min && p.length < min ? `At least ${min} characters.` : p && !p.trim() ? "Not only spaces." : !p ? "Enter a password." : null);
+  const hint = min ? `At least ${min} characters.` : "Use a long password.";
+  return { error, hint };
+}
 
 /** Figma: 08 · Accounts. Everyone with an account is an administrator. */
 export default function AccountsPage() {
@@ -110,6 +115,7 @@ function serverError(e: unknown): string {
 }
 
 function AddAccountModal({ onClose, onDone }: { onClose: () => void; onDone: (a: Account) => void }) {
+  const rule = usePasswordRule();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -119,7 +125,7 @@ function AddAccountModal({ onClose, onDone }: { onClose: () => void; onDone: (a:
   const errs = {
     name: !name.trim() ? "Enter a name." : null,
     email: !EMAIL.test(email.trim()) ? "Enter a valid email address." : null,
-    password: pwError(password),
+    password: rule.error(password),
   };
   const submit = async () => {
     setTouched(true);
@@ -135,7 +141,7 @@ function AddAccountModal({ onClose, onDone }: { onClose: () => void; onDone: (a:
         <TextField label="Name" value={name} maxLength={80} autoComplete="off" onChange={(e) => setName(e.target.value)} error={touched ? errs.name : null} />
         <TextField label="Email" type="email" value={email} maxLength={254} autoComplete="off" onChange={(e) => setEmail(e.target.value)} error={touched ? errs.email : null} />
         <TextField label="Temporary password" type="password" value={password} autoComplete="new-password" onChange={(e) => setPassword(e.target.value)}
-          error={touched ? errs.password : null} hint={`At least ${MIN_PASSWORD} characters. Give it to the person privately; they can change it under Accounts.`} />
+          error={touched ? errs.password : null} hint={`${rule.hint} Give it to the person privately; they can change it under Accounts.`} />
         {error ? <Notice tone="danger">{error}</Notice> : null}
       </form>
     </Modal>
@@ -143,13 +149,14 @@ function AddAccountModal({ onClose, onDone }: { onClose: () => void; onDone: (a:
 }
 
 function ResetPasswordModal({ account, onClose, onDone }: { account: Account; onClose: () => void; onDone: () => void }) {
+  const rule = usePasswordRule();
   const [password, setPassword] = useState("");
   const [touched, setTouched] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const submit = async () => {
     setTouched(true);
-    if (pwError(password)) return;
+    if (rule.error(password)) return;
     setBusy(true); setError(null);
     try { await api.updateAccount(account.id, { password }); onDone(); } catch (e) { setError(serverError(e)); } finally { setBusy(false); }
   };
@@ -158,7 +165,7 @@ function ResetPasswordModal({ account, onClose, onDone }: { account: Account; on
       actions={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={busy} onClick={submit}>Reset password</Button></>}>
       <form className="stack" style={{ gap: 14 }} onSubmit={(e) => { e.preventDefault(); submit(); }} noValidate>
         <TextField label="New password" type="password" value={password} autoComplete="new-password" onChange={(e) => setPassword(e.target.value)}
-          error={touched ? pwError(password) : null} hint={`At least ${MIN_PASSWORD} characters. This signs ${account.name} out everywhere.`} />
+          error={touched ? rule.error(password) : null} hint={`${rule.hint} This signs ${account.name} out everywhere.`} />
         {error ? <Notice tone="danger">{error}</Notice> : null}
       </form>
     </Modal>
@@ -166,13 +173,14 @@ function ResetPasswordModal({ account, onClose, onDone }: { account: Account; on
 }
 
 function ChangePasswordModal({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const rule = usePasswordRule();
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [repeat, setRepeat] = useState("");
   const [touched, setTouched] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const errs = { current: !current ? "Enter your current password." : null, next: pwError(next), repeat: repeat !== next ? "The two passwords do not match." : null };
+  const errs = { current: !current ? "Enter your current password." : null, next: rule.error(next), repeat: repeat !== next ? "The two passwords do not match." : null };
   const submit = async () => {
     setTouched(true);
     if (errs.current || errs.next || errs.repeat) return;
@@ -189,7 +197,7 @@ function ChangePasswordModal({ onClose, onDone }: { onClose: () => void; onDone:
       <form className="stack" style={{ gap: 14 }} onSubmit={(e) => { e.preventDefault(); submit(); }} noValidate>
         <TextField label="Current password" type="password" value={current} autoComplete="current-password" onChange={(e) => setCurrent(e.target.value)} error={touched ? errs.current : null} />
         <TextField label="New password" type="password" value={next} autoComplete="new-password" onChange={(e) => setNext(e.target.value)}
-          error={touched ? errs.next : null} hint={`At least ${MIN_PASSWORD} characters.`} />
+          error={touched ? errs.next : null} hint={rule.hint} />
         <TextField label="Repeat the new password" type="password" value={repeat} autoComplete="new-password" onChange={(e) => setRepeat(e.target.value)} error={touched ? errs.repeat : null} />
         {error ? <Notice tone="danger">{error}</Notice> : null}
       </form>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError } from "./api";
+import { api, ApiError, type ServerLimits } from "./api";
 import type { Job, Summary } from "./types";
 
 export interface AsyncState<T> {
@@ -85,6 +85,20 @@ export function useSummary(): Summary | undefined {
     return () => { summaryListeners.delete(setS); };
   }, []);
   return s;
+}
+
+let limitsCache: ServerLimits | undefined;
+/** The server's upload and password limits (undefined until loaded, or if /health is unreachable: the server still
+ * enforces them, so the dashboard then simply skips its early checks). */
+export function useServerLimits(): ServerLimits | undefined {
+  const [l, setL] = useState<ServerLimits | undefined>(limitsCache);
+  useEffect(() => {
+    if (limitsCache) return;
+    let live = true;
+    api.health().then((h) => { limitsCache = h.limits; if (live) setL(h.limits); }).catch(() => {});
+    return () => { live = false; };
+  }, []);
+  return l;
 }
 
 export function useDebounced<T>(value: T, ms = 300): T {

@@ -99,6 +99,15 @@ CREATE TABLE IF NOT EXISTS detection_runs (
 """ + "CREATE TABLE IF NOT EXISTS detection_results (\n" + _RESULTS_COLUMNS_DDL + ");\n" + ";\n".join(_RESULTS_INDEXES) + """;
 CREATE INDEX IF NOT EXISTS ix_records_dataset_user ON login_records(dataset_id, user_token, ts);
 
+-- Overview data of a run, computed once: a run's results never change after they are stored, and building the
+-- charts reads every result row (28 s for 4.3M logins). Rows of another DASHBOARD_VERSION are rebuilt.
+CREATE TABLE IF NOT EXISTS run_dashboards (
+    run_id          INTEGER PRIMARY KEY REFERENCES detection_runs(id) ON DELETE CASCADE,
+    version         INTEGER NOT NULL,
+    created_at      TEXT NOT NULL,
+    payload         TEXT NOT NULL             -- json
+);
+
 CREATE TABLE IF NOT EXISTS jobs (
     id              TEXT PRIMARY KEY,
     kind            TEXT NOT NULL,            -- 'training' | 'detection'

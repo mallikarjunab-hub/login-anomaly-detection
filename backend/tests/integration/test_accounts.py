@@ -164,6 +164,9 @@ def test_forged_or_stale_account_tokens_are_refused(client, person):
 def test_health_says_whether_accounts_exist_without_listing_them(client, person):
     body = client.get("/health").json()
     assert body["accounts_configured"] is True and person["email"] not in str(body)
+    # limits are the server's real settings (the dashboard reads them instead of keeping its own copies)
+    from app.config import get_settings
+    assert body["limits"] == {"max_upload_mb": get_settings().max_upload_mb, "min_password_length": accounts.MIN_PASSWORD}
 
 
 def test_api_key_still_works_for_scripts(client):

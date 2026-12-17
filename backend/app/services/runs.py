@@ -17,6 +17,7 @@ import logging
 import shutil
 import threading
 from collections import OrderedDict
+from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 import numpy as np
@@ -137,7 +138,16 @@ def get_model(version: str) -> Dict[str, Any]:
 
 
 def get_model_metadata(version: str) -> Dict[str, Any]:
-    get_model(version)
+    """The model's metadata.json. Read from the file, not through the bundle: loading a bundle unpickles every
+    user's baseline (753 MB and 51 s for the 884k-account RBA model) only to return a 20 kB description."""
+    m = get_model(version)
+    with _cache_lock:
+        cached = _bundle_cache.get(version)
+    if cached is not None:
+        return cached.metadata
+    path = Path(m["artifact_dir"]) / "metadata.json"
+    if path.is_file():
+        return json.loads(path.read_text())
     return get_bundle(version).metadata
 
 
@@ -257,6 +267,8 @@ def _store_run(dataset_id: int, bundle: ModelBundle, kind: str, records: pd.Data
             "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             rows,
         )
+    from app.services import analytics  # late import: analytics imports this module
+    analytics.dashboard(run_id)  # build the Overview data now, so the first visit does not wait for it
     return run_id
 
 
@@ -305,7 +317,8 @@ def summary() -> Dict[str, Any]:
             "datasets": conn.execute("SELECT COUNT(*) FROM datasets").fetchone()[0],
             "models": conn.execute("SELECT COUNT(*) FROM models").fetchone()[0],
             "detection_runs": conn.execute("SELECT COUNT(*) FROM detection_runs").fetchone()[0],
-            "login_records": conn.execute("SELECT COUNT(*) FROM login_records").fetchone()[0],
+            # stored rows per dataset; counting login_records itself scans the table (3 s for 12.8M rows)
+            "login_records": conn.execute("SELECT COALESCE(SUM(n_rows), 0) FROM datasets").fetchone()[0],
         }
         latest = conn.execute("SELECT id FROM detection_runs ORDER BY (kind = 'detection') DESC, id DESC LIMIT 1").fetchone()
     version = active_model_version()

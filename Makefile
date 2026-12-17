@@ -5,7 +5,7 @@ PIP     := $(CURDIR)/.venv/bin/pip
 UVICORN := $(CURDIR)/.venv/bin/uvicorn
 export TF_CPP_MIN_LOG_LEVEL := 3
 
-.PHONY: help install install-backend install-frontend dev-backend dev-frontend build serve test typecheck experiments seed-demo api-key create-admin clean \
+.PHONY: help install install-backend install-frontend dev-backend dev-frontend build serve test typecheck experiments train-rba train-lanl api-key create-admin clean \
         lint audit test-unit test-integration test-e2e test-components test-playwright test-all
 
 help:  ## show this help
@@ -54,7 +54,7 @@ test-unit:  ## 2. backend unit tests
 test-integration:  ## 3. backend integration tests (API + SQLite + jobs)
 	cd backend && $(PY) -m pytest -q -m integration
 
-test-e2e:  ## 4. end-to-end: CLI workflow and a real server process over HTTP
+test-e2e: build  ## 4. end-to-end: CLI workflow and a real server process over HTTP (incl. serving the built dashboard)
 	cd backend && $(PY) -m pytest -q -m e2e
 
 test-components:  ## 5. frontend component tests (Vitest + Testing Library)
@@ -69,11 +69,11 @@ test-all: lint test-unit test-integration test-e2e test-components test-playwrig
 experiments:  ## multi-seed validation experiments -> docs/EXPERIMENTS.md (~15 min)
 	cd backend && $(PY) scripts/run_experiments.py --seeds 3
 
-seed-demo:  ## load the sample CSVs, train a model and score the later month
-	cd backend && $(PY) -m app.cli upload ../data/samples/train_logins.csv --name train_logins.csv
-	cd backend && $(PY) -m app.cli upload ../data/samples/future_logins.csv --name future_logins.csv
-	cd backend && $(PY) -m app.cli train --dataset 1
-	cd backend && $(PY) -m app.cli detect --dataset 2
+train-rba:  ## train and evaluate on the real RBA login data (needs data/external, see docs/DATASET_RBA.md)
+	cd backend && PY=$(PY) sh scripts/train_real.sh rba
+
+train-lanl:  ## train and evaluate on the real LANL login data (needs data/external, see docs/DATASET_LANL.md)
+	cd backend && PY=$(PY) TRAIN_FLAGS=--no-activate sh scripts/train_real.sh lanl
 
 api-key:  ## print the administrator API key (scripts and the CLI; people sign in with email + password)
 	@cd backend && $(PY) -m app.cli api-key

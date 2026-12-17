@@ -1,0 +1,79 @@
+2026-12-17 05:04:12 UTC  +    0.0s  training mode: hybrid · 3,318,984 records · random_state 42
+2026-12-17 05:04:13 UTC  +    1.1s  [stage] Extracting contextual features · 3,318,984 login events
+2026-12-17 05:05:28 UTC  +   75.5s  [stage] Fitting preprocessor on the training split · train 2,323,288 · validation 497,848 · test 497,848
+2026-12-17 05:05:28 UTC  +   76.1s  [stage] Tuning Isolation Forest · candidate 1 of 8 · 100 trees, max_samples auto, max_features 1.0
+2026-12-17 05:05:29 UTC  +   77.3s  [stage] Tuning Isolation Forest · candidate 2 of 8 · 100 trees, max_samples auto, max_features 0.5
+2026-12-17 05:05:30 UTC  +   78.2s  [stage] Tuning Isolation Forest · candidate 3 of 8 · 100 trees, max_samples 1024, max_features 1.0
+2026-12-17 05:05:31 UTC  +   79.4s  [stage] Tuning Isolation Forest · candidate 4 of 8 · 100 trees, max_samples 1024, max_features 0.5
+2026-12-17 05:05:33 UTC  +   80.5s  [stage] Tuning Isolation Forest · candidate 5 of 8 · 300 trees, max_samples auto, max_features 1.0
+2026-12-17 05:05:36 UTC  +   83.5s  [stage] Tuning Isolation Forest · candidate 6 of 8 · 300 trees, max_samples auto, max_features 0.5
+2026-12-17 05:05:38 UTC  +   86.2s  [stage] Tuning Isolation Forest · candidate 7 of 8 · 300 trees, max_samples 1024, max_features 1.0
+2026-12-17 05:05:42 UTC  +   89.6s  [stage] Tuning Isolation Forest · candidate 8 of 8 · 300 trees, max_samples 1024, max_features 0.5
+2026-12-17 05:05:45 UTC  +   92.8s  [stage] Tuning Autoencoder · 6 candidates in 6 parallel worker processes
+2026-12-17 05:08:09 UTC  +  236.6s  [stage] Tuning Autoencoder · 1 of 6 candidates finished · layers [8, 2], input noise 0.0
+2026-12-17 05:08:11 UTC  +  238.7s  [stage] Tuning Autoencoder · 2 of 6 candidates finished · layers [8, 3], input noise 0.0
+2026-12-17 05:08:13 UTC  +  241.0s  [stage] Tuning Autoencoder · 3 of 6 candidates finished · layers [8, 2], input noise 0.1
+2026-12-17 05:08:17 UTC  +  244.7s  [stage] Tuning Autoencoder · 4 of 6 candidates finished · layers [8, 3], input noise 0.1
+2026-12-17 05:08:30 UTC  +  258.3s  [stage] Tuning Autoencoder · 5 of 6 candidates finished · layers [16, 8, 2], input noise 0.0
+2026-12-17 05:08:34 UTC  +  261.7s  [stage] Tuning Autoencoder · 6 of 6 candidates finished · layers [16, 8, 2], input noise 0.1
+2026-12-17 05:08:34 UTC  +  262.2s  [stage] Training Isolation Forest · 300 trees · 2,323,288 rows
+2026-12-17 05:08:35 UTC  +  263.2s  Isolation Forest fitted in 1.03 s · {'n_estimators': 300, 'max_samples': 'auto', 'contamination': 'auto', 'max_features': 1.0}
+2026-12-17 05:08:35 UTC  +  263.2s  [stage] Training Autoencoder · 2,323,185 normal rows · up to 60 epochs
+2026-12-17 05:08:41 UTC  +  268.8s      epoch   1  loss 0.057179  val_loss 0.034527
+2026-12-17 05:08:44 UTC  +  271.8s      epoch   2  loss 0.037309  val_loss 0.033846
+2026-12-17 05:08:47 UTC  +  274.7s      epoch   3  loss 0.037012  val_loss 0.034018
+2026-12-17 05:08:50 UTC  +  277.6s      epoch   4  loss 0.036823  val_loss 0.034195
+2026-12-17 05:08:53 UTC  +  280.6s      epoch   5  loss 0.035789  val_loss 0.031969
+2026-12-17 05:08:56 UTC  +  283.6s      epoch   6  loss 0.026429  val_loss 0.022090
+2026-12-17 05:08:59 UTC  +  286.6s      epoch   7  loss 0.022848  val_loss 0.021768
+2026-12-17 05:09:02 UTC  +  289.5s      epoch   8  loss 0.022493  val_loss 0.021233
+2026-12-17 05:09:05 UTC  +  292.5s      epoch   9  loss 0.022293  val_loss 0.021167
+2026-12-17 05:09:08 UTC  +  295.6s      epoch  10  loss 0.022191  val_loss 0.021020
+2026-12-17 05:09:11 UTC  +  298.9s      epoch  11  loss 0.021919  val_loss 0.020685
+2026-12-17 05:09:14 UTC  +  302.1s      epoch  12  loss 0.021760  val_loss 0.020806
+2026-12-17 05:09:17 UTC  +  305.4s      epoch  13  loss 0.021626  val_loss 0.020611
+2026-12-17 05:09:21 UTC  +  308.5s      epoch  14  loss 0.021522  val_loss 0.020519
+2026-12-17 05:09:24 UTC  +  311.7s      epoch  15  loss 0.021212  val_loss 0.020115
+2026-12-17 05:09:27 UTC  +  314.6s      epoch  16  loss 0.020845  val_loss 0.019656
+2026-12-17 05:09:29 UTC  +  317.3s      epoch  17  loss 0.020619  val_loss 0.019081
+2026-12-17 05:09:32 UTC  +  320.2s      epoch  18  loss 0.020443  val_loss 0.019326
+2026-12-17 05:09:35 UTC  +  322.9s      epoch  19  loss 0.020259  val_loss 0.019365
+2026-12-17 05:09:38 UTC  +  325.6s      epoch  20  loss 0.020105  val_loss 0.019208
+2026-12-17 05:09:40 UTC  +  328.3s      epoch  21  loss 0.019995  val_loss 0.019164
+2026-12-17 05:09:43 UTC  +  331.1s      epoch  22  loss 0.019870  val_loss 0.019208
+2026-12-17 05:09:46 UTC  +  333.8s      epoch  23  loss 0.019782  val_loss 0.019054
+2026-12-17 05:09:49 UTC  +  336.5s      epoch  24  loss 0.019720  val_loss 0.019017
+2026-12-17 05:09:51 UTC  +  339.2s      epoch  25  loss 0.019673  val_loss 0.019040
+2026-12-17 05:09:54 UTC  +  341.9s      epoch  26  loss 0.019685  val_loss 0.019060
+2026-12-17 05:09:57 UTC  +  344.6s      epoch  27  loss 0.019676  val_loss 0.019059
+2026-12-17 05:09:59 UTC  +  347.3s      epoch  28  loss 0.019631  val_loss 0.019133
+2026-12-17 05:10:02 UTC  +  350.2s      epoch  29  loss 0.019615  val_loss 0.018804
+2026-12-17 05:10:05 UTC  +  353.3s      epoch  30  loss 0.019599  val_loss 0.018839
+2026-12-17 05:10:08 UTC  +  356.3s      epoch  31  loss 0.019562  val_loss 0.018890
+2026-12-17 05:10:11 UTC  +  359.3s      epoch  32  loss 0.019548  val_loss 0.018872
+2026-12-17 05:10:14 UTC  +  362.1s      epoch  33  loss 0.019593  val_loss 0.018464
+2026-12-17 05:10:17 UTC  +  364.8s      epoch  34  loss 0.019583  val_loss 0.018401
+2026-12-17 05:10:20 UTC  +  367.5s      epoch  35  loss 0.019500  val_loss 0.018811
+2026-12-17 05:10:22 UTC  +  370.2s      epoch  36  loss 0.019526  val_loss 0.018678
+2026-12-17 05:10:25 UTC  +  373.0s      epoch  37  loss 0.019461  val_loss 0.018697
+2026-12-17 05:10:28 UTC  +  375.7s      epoch  38  loss 0.019512  val_loss 0.018662
+2026-12-17 05:10:31 UTC  +  378.6s      epoch  39  loss 0.019561  val_loss 0.018280
+2026-12-17 05:10:33 UTC  +  381.4s      epoch  40  loss 0.019450  val_loss 0.018638
+2026-12-17 05:10:36 UTC  +  384.1s      epoch  41  loss 0.019424  val_loss 0.018796
+2026-12-17 05:10:39 UTC  +  386.8s      epoch  42  loss 0.019447  val_loss 0.018529
+2026-12-17 05:10:42 UTC  +  389.5s      epoch  43  loss 0.019453  val_loss 0.018428
+2026-12-17 05:10:44 UTC  +  392.2s      epoch  44  loss 0.019473  val_loss 0.018429
+2026-12-17 05:10:47 UTC  +  394.9s      epoch  45  loss 0.019418  val_loss 0.018413
+2026-12-17 05:10:47 UTC  +  395.3s  autoencoder device: auto: CPU (no GPU visible to TensorFlow; 118 weights)
+2026-12-17 05:10:47 UTC  +  395.3s  early stopping after 45 epochs (best weights restored)
+2026-12-17 05:10:47 UTC  +  395.3s  autoencoder fitted in 132.06 s · layers [8] -> 2
+2026-12-17 05:10:47 UTC  +  395.3s  [stage] Calibrating hybrid fusion on validation · normalisers on train · alpha and thresholds on validation
+2026-12-17 05:11:05 UTC  +  412.9s  fusion: final = alpha * IF_norm + (1 - alpha) * AE_norm · alpha 0.50 · threshold 0.9462 · alpha maximises f1 on the labelled validation split; thresholds flag the top 0.5% of validation scores (alert budget)
+2026-12-17 05:11:05 UTC  +  412.9s  [stage] Calibrating the Review level · target rate 1.00% of normal training logins
+2026-12-17 05:11:05 UTC  +  413.0s  [stage] Scoring and evaluating on the test split · alpha = 0.50 · threshold = 0.946
+2026-12-17 05:11:49 UTC  +  457.0s  model version v20261217-051105-a80b · mode hybrid · alpha 0.50 · threshold 0.9462
+2026-12-17 05:11:49 UTC  +  457.0s  test  Isolation Forest                               precision 0.0024  recall 0.4615  f1 0.0047  fpr 0.0051  roc_auc 0.9814
+2026-12-17 05:11:49 UTC  +  457.0s  test  Autoencoder                                    precision 0.0025  recall 0.4615  f1 0.0051  fpr 0.0047  roc_auc 0.9752
+2026-12-17 05:11:49 UTC  +  457.0s  test  Hybrid (IF + AE)                               precision 0.0024  recall 0.4615  f1 0.0047  fpr 0.0051  roc_auc 0.9830
+2026-12-17 05:11:49 UTC  +  457.0s  test  Isolation Forest (sklearn contamination rule)  precision 0.0003  recall 0.9231  f1 0.0006  fpr 0.0858  roc_auc 0.9814
+2026-12-17 05:11:49 UTC  +  457.0s  flagged 18,103 of 3,318,984 records (0.545%) · total 457.0 s

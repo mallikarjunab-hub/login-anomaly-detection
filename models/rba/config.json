@@ -1,0 +1,103 @@
+{
+  "models": "hybrid",
+  "random_state": 42,
+  "features": {
+    "min_history": 1,
+    "short_window_hours": 1.0,
+    "long_window_hours": 24.0,
+    "hour_tolerance": 2,
+    "max_categories": 12,
+    "include_categorical": false,
+    "hour_density_bandwidth": 1.5,
+    "exclude": [
+      "group:time",
+      "group:failure",
+      "group:ip",
+      "group:browser",
+      "group:device",
+      "location_new",
+      "location_change"
+    ],
+    "population_features": true,
+    "extended_features": true
+  },
+  "split": {
+    "train": 0.7,
+    "validation": 0.15,
+    "chronological": true
+  },
+  "isolation_forest": {
+    "n_estimators": 300,
+    "max_samples": "auto",
+    "contamination": "auto",
+    "max_features": 1.0
+  },
+  "autoencoder": {
+    "hidden_layers": [
+      8
+    ],
+    "latent_dim": 2,
+    "activation": "relu",
+    "dropout": 0.0,
+    "l2": 0.00001,
+    "learning_rate": 0.001,
+    "epochs": 60,
+    "batch_size": 256,
+    "patience": 6,
+    "train_on_normal_only": true,
+    "error_weighting": "standardized",
+    "noise_std": 0.0,
+    "device": "auto"
+  },
+  "fusion": {
+    "normalization": "log_sigmoid",
+    "sigmoid_temperature": 2.0,
+    "alpha": null,
+    "alpha_grid_step": 0.05,
+    "threshold": null,
+    "threshold_metric": "f1",
+    "alert_rate": 0.005,
+    "fallback_suspicious_rate": 0.05
+  },
+  "review": {
+    "enabled": true,
+    "target_rate": 0.01
+  },
+  "tuning": {
+    "enabled": true,
+    "metric": "roc_auc",
+    "if_n_estimators": [
+      100,
+      300
+    ],
+    "if_max_samples": [
+      "auto",
+      1024
+    ],
+    "if_max_features": [
+      1.0,
+      0.5
+    ],
+    "ae_architectures": [
+      [
+        8,
+        2
+      ],
+      [
+        8,
+        3
+      ],
+      [
+        16,
+        8,
+        2
+      ]
+    ],
+    "ae_noise_std": [
+      0.0,
+      0.1
+    ],
+    "trial_epochs": 30,
+    "parallel_workers": 0
+  }
+}

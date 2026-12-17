@@ -59,7 +59,25 @@ def _histogram(values: np.ndarray, bins: np.ndarray) -> List[int]:
     return [int(x) for x in h]
 
 
+DASHBOARD_VERSION = 1   # raise when the shape or wording of dashboard() changes, so stored copies are rebuilt
+
+
 def dashboard(run_id: int) -> Dict[str, Any]:
+    """Overview data for one run, built on first use and then read from ``run_dashboards``."""
+    get_run(run_id)  # 404 for an unknown run
+    with db.session() as conn:
+        row = conn.execute("SELECT payload FROM run_dashboards WHERE run_id = ? AND version = ?",
+                           (run_id, DASHBOARD_VERSION)).fetchone()
+    if row is not None:
+        return json.loads(row["payload"])
+    data = build_dashboard(run_id)
+    with db.session() as conn:
+        conn.execute("INSERT OR REPLACE INTO run_dashboards (run_id, version, created_at, payload) VALUES (?, ?, ?, ?)",
+                     (run_id, DASHBOARD_VERSION, db.utcnow_iso(), json.dumps(data, default=str)))
+    return data
+
+
+def build_dashboard(run_id: int) -> Dict[str, Any]:
     run = get_run(run_id)
     df = run_frame(run_id)
     n = len(df)

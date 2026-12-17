@@ -1,30 +1,35 @@
-# Delivered models
+# Delivered models (trained on real login data, 17 December 2026)
 
-The three models whose results are in the main README (section 7, "Final results of the delivered models"), trained on
-`data/samples/train_logins.csv` on 16 December 2026. Each zip is a hand-over bundle made with `export-model`: the model
-files, its evaluation report and charts, its training log, a README and a `manifest.json` with the SHA-256 of every
-file.
+Both models were trained on public real-world login data with a chronological 70 / 15 / 15 split. No synthetic data
+was used to train or evaluate them.
 
-| File | Mode | Test F1 | Notes |
-|---|---|---|---|
-| `v20261216-173834-277d.zip` | Hybrid (IF + AE), hyperparameter search on | 0.908 | α = 0.05, τ = 0.982; the dashboard's active model; F1 0.948 on the later month |
-| `v20261216-173837-bd75.zip` | Isolation Forest only | 0.849 | |
-| `v20261216-173844-b25c.zip` | Autoencoder only | 0.932 | |
+| Folder | Data | Model version | Test ROC-AUC (IF / AE / **hybrid**) | Role |
+|---|---|---|---|---|
+| `rba/` | RBA login data set, 3.3M logins, 141 account takeovers | `v20261217-051105-a80b` | 0.981 / 0.975 / **0.983** | the dashboard's active model |
+| `lanl/` | LANL authentication data, 4.2M logins, 541 red-team logins | `v20261217-062252-d4fc` | 0.968 / 0.928 / **0.949** | second, independent check |
 
-## Using them
+Each folder holds what training wrote for that version: `report.md` (the evaluation report), the charts
+(`comparison.png`, `pr_curves.png`, `score_distributions.png`, `confusion_matrices.png`, `alpha_search.png`,
+`ae_loss.png`, `activity_by_hour.png`), `metrics.json`, `config.json` (the exact training configuration),
+`metadata.json` (split, features, hyperparameter search, metrics per split) and `training.log`.
+
+Full results, the overfitting check and the limits: [docs/DATASET_RBA.md](../docs/DATASET_RBA.md) (section 6) and
+[docs/DATASET_LANL.md](../docs/DATASET_LANL.md).
+
+## Why the model files themselves are not here
+
+A model stores the behavioural baseline of every account it has seen, because "new country for this user" needs the
+user's history. For 884,000 real accounts that file is 753 MB (RBA) and GitHub rejects files above 100 MB. The
+baselines are also keyed by a pseudonymisation secret that never leaves the installation that trained the model, so
+on another installation every user would look new.
+
+## Rebuild them
 
 ```bash
-cd backend && ../.venv/bin/python -m app.cli import-model ../models/v20261216-173834-277d.zip
+# data: see "Reproduce" in docs/DATASET_RBA.md and docs/DATASET_LANL.md (public downloads, about 9 GB)
+make train-rba     # upload, train with configs/rba_tuned.json (hyperparameter search on), score the later months
+make train-lanl    # the same for LANL with configs/lanl.json
 ```
 
-or Models & evaluation → Model registry → **Import model** in the dashboard. Every file is checked against the manifest
-before anything is installed, and the model is added **inactive** until someone activates it.
-
-**What to expect.** Per-user baselines inside a model are keyed by pseudonymised user tokens, and the key that makes
-those tokens is a secret of the installation that trained the model (it is not in this repository). A fresh clone has
-a different key, so an imported model scores every user as new: the scores and the report are still valid for reading,
-but to reproduce the numbers on your own installation, retrain (`make seed-demo`, about 20 seconds), which gives the
-same configuration the same results.
-
-Model files are Python pickles and Keras files, which can run code when loaded. Import only bundles from people you
-trust; the checksums prove a file was not changed after export, not who made it.
+Both end with the overfitting / underfitting check (`backend/scripts/fit_check.py`) and the alert-budget table
+(`backend/scripts/budget_table.py`). Training is seeded (`random_state` 42).

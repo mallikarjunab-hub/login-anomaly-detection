@@ -211,6 +211,7 @@ export interface TrainingConfig {
     include_categorical: boolean;
     extended_features: boolean;
     population_features: boolean;
+    device_fanout: boolean;
     exclude: string[];
     hour_density_bandwidth: number;
   };
