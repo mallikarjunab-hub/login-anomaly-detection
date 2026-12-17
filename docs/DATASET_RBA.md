@@ -131,3 +131,88 @@ claim that alerts were "3–6× richer in attack IPs" was an artefact and is wit
 - **Small samples:** with 22 test takeovers, each recall figure above is uncertain by roughly ±10 points.
 - **Synthesised values:** the IPs and user agents were regenerated, so "new IP" and "new browser" fire on many normal logins. Real logs would make those novelty signals much cleaner than they are here.
 - **Unsupervised by design:** the models never see a takeover label. Labels are used only to tune α and the threshold on validation, and to report metrics.
+
+## 6. Final model: 70 / 15 / 15 split, focused signals, tuned (17 Dec 2026)
+
+Sections 3–5 describe the first preset (`configs/rba.json`, 60/20/20 split, kept for the record). The delivered model
+uses `configs/rba_tuned.json`; reproduce it with `make train-rba`.
+
+**Split.** Chronological 70 / 15 / 15: train 2,323,288 logins (3 Feb – 1 Sep 2020, 103 takeovers), validation 497,848
+(1 Sep – 16 Oct, 25 takeovers), test 497,848 (16 Oct – 30 Nov, 13 takeovers). The models never see a label; the
+labels are used on validation to tune, and on test to report.
+
+**Why the first preset was weak.** Measured one signal at a time (ROC-AUC on train / validation, never on test):
+
+| Signal | Train | Validation |
+|---|---|---|
+| `country_global_rarity` (how rare the country is for the whole service) | 0.94 | 0.89 |
+| `device_global_rarity` | 0.77 | 0.70 |
+| `location_change_speed` (impossible travel) | 0.73 | 0.84 |
+| `country_new` (new country for this user) | 0.72 | 0.84 |
+| IP signals (`ip_new`, `ip_change`, `ip_rarity`, `ip_subnet_new`) | 0.60–0.63 | 0.70–0.75 |
+| Browser signals | 0.59–0.60 | 0.64–0.66 |
+| All signals of the first preset together (Isolation Forest) | 0.77 | 0.87 |
+
+One signal alone ranked takeovers better than the whole model. The IP and browser signals fire on a quarter to a
+third of *normal* logins, because the data set's authors regenerated IPs and user-agent strings; fed to an
+unsupervised model, that noise hides the real signal. Candidate sets were compared on train and validation only:
+
+| Signals given to the Isolation Forest | ROC-AUC train | ROC-AUC validation | Validation takeovers in the top 0.5% |
+|---|---|---|---|
+| Location (5 signals) | 0.94 | 0.94 | 17 of 25 |
+| Location + personal device | 0.88 | 0.89 | 15 of 25 |
+| Location + device + IP + browser | 0.80 | 0.89 | 11 of 25 |
+| **Country rarity, new country, travel speed, device rarity (chosen)** | **0.97** | **0.95** | 15–17 of 25 (3 seeds) |
+
+The preset therefore excludes `group:time`, `group:failure`, `group:ip`, `group:browser`, `group:device`,
+`location_new` and `location_change`. The alert budget was set to 0.5% of validation logins: on validation it catches
+the same 17 takeovers as a 1% budget would (a 2% budget adds two).
+
+**Hyperparameter search** (validation ROC-AUC; PR-AUC is too noisy with 25 takeovers): Isolation Forest 8 candidates,
+0.932–0.956, chosen 300 trees, `max_samples` auto, all features. Autoencoder 6 candidates, 0.815–0.923, chosen the
+smallest network, 4 → 8 → 2 → 8 → 4 (118 weights), no input noise. Fusion weight α = 0.5.
+
+**Results on the test split** (497,848 logins, 13 takeovers, 1 in 38,296):
+
+| Model | ROC-AUC | Precision | Recall | F1 | False-positive rate | TP / FP / FN |
+|---|---|---|---|---|---|---|
+| Isolation Forest | 0.981 | 0.24% | 46% | 0.0047 | 0.51% | 6 / 2,538 / 7 |
+| Autoencoder | 0.975 | 0.25% | 46% | 0.0051 | 0.47% | 6 / 2,354 / 7 |
+| **Hybrid (IF + AE)** | **0.983** | 0.24% | 46% | 0.0047 | 0.51% | 6 / 2,539 / 7 |
+| *First preset, same split (hybrid = IF)* | *0.762* | *0.07%* | *54% at a 2% budget* | *0.0015* | *1.91%* | *7 / ≈9,500 / 6* |
+
+Takeovers caught on the test split at other alert budgets (`python scripts/budget_table.py --run <id>`):
+
+| Alert budget | Alerts | Isolation Forest | Autoencoder | Hybrid | Hybrid precision | Lift over random |
+|---|---|---|---|---|---|---|
+| 0.1% | 498 | 2 | 1 | 2 | 0.40% | 154× |
+| 0.5% (configured) | 2,489 | 6 | 6 | 6 | 0.24% | 92× |
+| 1% | 4,978 | 6 | 7 | 6 | 0.12% | 46× |
+| 2% | 9,957 | 11 | 7 | **12 of 13** | 0.12% | 46× |
+| 5% | 24,892 | 12 | 12 | 12 | 0.05% | 18× |
+
+On the later months (965,169 logins, Dec 2020 – Feb 2021, no takeovers in the data) the model flags 4,208 logins
+(0.44%), close to its 0.5% budget, so the threshold holds on unseen data.
+
+**How to read these numbers.**
+- **Ranking is strong and the hybrid is the best of the three** on ROC-AUC (0.983): a takeover scores higher than
+  98% of normal logins. At a 2% budget the hybrid catches 12 of 13, the Isolation Forest 11 and the Autoencoder 7.
+- **Precision and F1 are low, and cannot be high on this data.** Takeovers are 1 in 38,296 logins. Even a perfect
+  model that alerts on 0.5% of logins would reach 0.5% precision. 0.24% means 1 alert in 415 is a takeover: usable
+  for step-up authentication (ask for a second factor), not for manual review of every alert.
+- **Small test set.** With 13 test takeovers, one more or less moves recall by 8 points.
+
+**Overfitting / underfitting check** (`python scripts/fit_check.py <version>`):
+
+| | Train | Validation | Test |
+|---|---|---|---|
+| Autoencoder loss | 0.0194 | 0.0184 | – |
+| ROC-AUC, Isolation Forest | 0.967 | 0.956 | 0.981 |
+| ROC-AUC, Autoencoder | 0.955 | 0.913 | 0.975 |
+| ROC-AUC, Hybrid | 0.971 | 0.915 | 0.983 |
+
+No sign of either: the autoencoder's validation loss is 5% below its training loss and early stopping ended training
+at epoch 45 of 60; no model scores worse on test than on train; all are far above 0.5. The first model on this split
+did show a gap (autoencoder validation loss 32% above training loss) with the noisy signals included.
+
+**What was not used.** The synthetic generator plays no part in this model or its evaluation.

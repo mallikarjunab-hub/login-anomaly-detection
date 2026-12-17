@@ -1,0 +1,31 @@
+{
+  "split": {
+    "train": 0.7,
+    "validation": 0.15,
+    "chronological": true
+  },
+  "features": {
+    "population_features": true,
+    "device_fanout": true,
+    "include_categorical": false,
+    "exclude": [
+      "group:time",
+      "group:failure",
+      "device_change",
+      "device_new"
+    ]
+  },
+  "isolation_forest": {
+    "n_estimators": 300
+  },
+  "autoencoder": {
+    "hidden_layers": [
+      8
+    ],
+    "latent_dim": 1
+  },
+  "fusion": {
+    "alpha": 0.5,
+    "alert_rate": 0.005
+  }
+}

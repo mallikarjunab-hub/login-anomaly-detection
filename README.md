@@ -15,7 +15,7 @@ not on your PATH, pass another interpreter: `make install PYTHON=/path/to/python
 
 ```bash
 make install        # .venv with backend/requirements.txt + frontend npm packages
-make seed-demo      # optional: load data/samples, train a model, score the later month
+make train-rba      # optional: train on the real RBA login data (download it first: docs/DATASET_RBA.md)
 make create-admin EMAIL=you@example.com NAME="Your Name"   # first sign-in account (asks for a password, 10+ characters)
 make serve          # builds the dashboard and serves API + dashboard on http://127.0.0.1:8000 (sign in with that email)
 make api-key        # the administrator API key, for scripts and the CLI (people use email + password)
@@ -35,12 +35,9 @@ make dev-frontend   # Next.js on :3000, proxies /api to :8000
 ```bash
 cd backend
 P=../.venv/bin/python
-$P -m app.cli generate --out ../data/train_logins.csv                       # labelled synthetic dataset
-$P -m app.cli generate --out ../data/future_logins.csv --start 2026-04-05 \
-                       --days 30 --event-seed 99                            # same users, a later month
-$P -m app.cli upload ../data/train_logins.csv                               # -> dataset 1
-$P -m app.cli upload ../data/future_logins.csv                              # -> dataset 2
-$P -m app.cli train  --dataset 1                                            # trains, evaluates, writes report
+$P -m app.cli upload ../data/external/rba_large_train.csv                   # -> dataset 1 (your login history, CSV)
+$P -m app.cli upload ../data/external/rba_large_future.csv                  # -> dataset 2 (later logins to score)
+$P -m app.cli train  --dataset 1 --config ../configs/rba_tuned.json         # trains, evaluates, writes report
 $P -m app.cli train  --dataset 1 --models isolation_forest --no-activate    # one detector on its own
 $P -m app.cli export-model <version> --out model.zip                        # hand-over zip (model, report, log)
 $P -m app.cli import-model model.zip                                        # install a zip (inactive)
@@ -56,7 +53,7 @@ $P -m app.cli accounts                                                      # li
 ```bash
 make test           # all backend tests (incl. acceptance tests AC-01..AC-12) + frontend type check and component tests
 make test-all       # the full QA pipeline below, in order (~2.5 min)
-make experiments    # multi-seed ablations -> docs/EXPERIMENTS.md (~15 min)
+make experiments    # multi-seed ablations on generated data -> docs/EXPERIMENTS.md (~15 min; design record only)
 ```
 
 The QA pipeline runs in six stages; each one can be run on its own:
@@ -70,14 +67,19 @@ The QA pipeline runs in six stages; each one can be run on its own:
 | 5 | Component | `make test-components` | Vitest + Testing Library (jsdom) | UI components (badges, cards, chips, fields, modal, donut), formatting, the data hooks, sign-in and the auth store |
 | 6 | Browser | `make test-playwright` | Playwright in the installed Google Chrome | a new administrator's journey on an empty server through the production build; fails on any console error or failed API call |
 
-### Real-world test data
+### Training and evaluation data: real logins only
 
-Besides the synthetic generator, the pipeline is tested on the public **RBA login data set** (31M real-derived
-login attempts with incident-response account-takeover labels; Zenodo / Kaggle, CC BY 4.0), on a fair sample of
-3.3M logins from 884k accounts. With project defaults the models rank takeovers no better than chance (ROC-AUC 0.50,
-because most accounts have almost no history). With `configs/rba.json` the test ROC-AUC is 0.84 and a 2% alert budget
-catches 13 of 22 test takeovers, at 0.09% precision (27× the base rate). There the hybrid equals the Isolation Forest
-(α = 1). Details, reproduction steps and limits: [docs/DATASET_RBA.md](docs/DATASET_RBA.md).
+The delivered models are trained and evaluated on two public real-world data sets, never on generated data:
+
+| Data set | What it is | Logins used | Labelled attacks | Details |
+|---|---|---|---|---|
+| **RBA** (Wiefling et al., 2022; CC BY 4.0) | logins of a Norwegian single sign-on service; values re-synthesised from the real logs by its authors | 3.3M (884k accounts) + 965k later | 141 account takeovers confirmed by the service's incident team | [docs/DATASET_RBA.md](docs/DATASET_RBA.md) |
+| **LANL** (Kent, 2015; public domain) | 58 days of real authentication events of a national laboratory's network | 4.2M (1,080 users) + 4.3M later | 541 logins by a red team using stolen credentials | [docs/DATASET_LANL.md](docs/DATASET_LANL.md) |
+
+The files are large (9 GB and 7.6 GB), so they live in `data/external/` (not in git); `make train-rba` and
+`make train-lanl` rebuild the models from them. Results are in section 7. The login generator in
+`app/data/synthetic.py` is used only by the automated tests (which need small labelled inputs with known answers) and
+by the dashboard's "Generate synthetic dataset" demo button; no result in this README comes from it.
 
 `make audit` checks dependencies for known CVEs (pip-audit, npm audit) and fails if it finds any.
 
@@ -131,8 +133,10 @@ frontend/                     Layer 5: React 19 / Next.js 16 dashboard (static e
 ├── src/components/layout/    app shell: sign-in gate, sidebar, top bar
 ├── src/components/features/  dialogs shared by screens (run detection, generate data, confirm)
 └── src/lib/                  typed API client, hooks, formatting
-data/samples/                 sample CSVs (train month + later month)
-docs/                         requirements PDF, EXPERIMENTS.md
+data/external/                the real data sets (downloaded; not in git)
+configs/                      training presets: rba_tuned.json, lanl.json
+models/                       evaluation reports of the delivered models
+docs/                         requirements PDF, problem statement audit, data set reports
 ```
 
 The design tokens in `frontend/src/app/globals.css` mirror the Figma variables and text styles one-to-one, and each
@@ -199,6 +203,8 @@ data leaks into earlier events (a unit test checks this). Features are computed 
 | Location | `location_change`, `location_new`, `country_new`, `location_change_speed` (impossible-travel signal) |
 | Device / browser | `device_change`, `device_new`, `device_rarity`, `browser_change`, `browser_new`, plus one-hot device/browser |
 | Session | `log_session_duration`, `session_duration_zscore` (vs the user's usual session length) |
+| Population (v3, opt-in) | `country_global_rarity`, `device_global_rarity`: how rare the country / device is across all earlier logins to the service; needs no personal history |
+| Device fan-out (v4, opt-in) | `device_users_long_window`: other accounts that signed in from the same device in 24h (one machine signing in as many accounts) |
 | Extended (v2) | `hour_circular_deviation` (distance from the user's mean hour, wraps midnight), `ip_subnet_new` (first login from this /24 network), `ip_logins_short_window` / `ip_users_long_window` (activity of the IP across **all** accounts: credential stuffing) |
 
 **Per-user baselines** (typical hours, common days, login rate, known devices, browsers, locations and IPs, failure
@@ -324,71 +330,95 @@ confusion matrix. Each training run writes `artifacts/reports/<version>/report.m
 `comparison.png`, `pr_curves.png`, `score_distributions.png`, `confusion_matrices.png`, `alpha_search.png`,
 `ae_loss.png`, `activity_by_hour.png`.
 
-Results with the default configuration (test split, mean over 3 synthetic organisations of 150 users × 90 days;
-see `docs/EXPERIMENTS.md`):
+### Final results on real data (17 Dec 2026)
 
-| Model | Precision | Recall | F1 | FPR |
-|---|---|---|---|---|
-| Isolation Forest | 0.886 | 0.836 | 0.856 | 0.43% |
-| Autoencoder | 0.997 | 0.897 | 0.944 | 0.01% |
-| **Hybrid** | 0.994 | **0.902** | **0.946** | 0.02% |
-| *v1 hybrid (before the model upgrade)* | *0.825* | *0.812* | *0.817* | *0.64%* |
+Both models: chronological **70 / 15 / 15** split (train / validation / test), Isolation Forest fitted without labels,
+autoencoder fitted on normal logins only, threshold = the top 0.5% of validation scores (alert budget). All three
+approaches are compared on the same test split, which no decision used. The reports are in `models/`.
 
-The hybrid's F1 rose from 0.817 to 0.946, from the standardised autoencoder error and the extended features. With a
-strong autoencoder, validation gives the AE almost all the weight (α = 0, 0, 0.1 over the 3 organisations), so the
-hybrid equals the AE in two of them and beats it in one (F1 0.959 against 0.955). The hybrid's advantage is robustness:
-without normal-only training labels the AE drops to F1 0.719 while the hybrid keeps 0.832. On the later, unseen month in
-`data/samples` the hybrid reaches F1 0.958.
+**RBA** (active model `v20261217-051105-a80b`; hyperparameter search on; test = 497,848 logins, 13 takeovers):
 
-**Hyperparameter search** (`tuning.enabled`, CLI `--tune`, dashboard "Hyperparameter search") tries 8 Isolation Forest
-and 6 autoencoder settings, each fitted on train and scored on labelled validation rows, and keeps the best; the test
-split is never used. It is off by default because it did not help here: over 3 seeds the hybrid's ROC-AUC rose from
-0.983 to 0.987 and PR-AUC from 0.936 to 0.940, but F1 fell from 0.946 to 0.938. A better validation ranking does not
-guarantee a better F1 at the chosen threshold. Each model's report lists every candidate and its score.
-
-**Off-hours logins and the Review level.** The alert catches only ≈ 2% of *odd-hour-only* logins (right device, IP and
-location, unusual hour), and every change that raised this lowered overall F1. These logins go to the separate
-**Review** list (section 6) instead: at the default 1% rate it covers 48% of them, and recall over all attacks rises
-from 0.902 to 0.952 (test split). What was tried and the rate sweep are in `docs/EXPERIMENTS.md`.
-
-See `docs/EXPERIMENTS.md` for multi-seed results, ablations and recall per attack scenario.
-See `docs/UX_TESTING.md` for the persona and UI/UX test (six personas, accessibility, four screen sizes) and the bugs it found and fixed.
-No accuracy is guaranteed in advance (section 11). Re-measure on real labelled data.
-
-### Final results of the delivered models (16 Dec 2026)
-
-Trained on `data/samples/train_logins.csv` (18,839 logins, 150 users; chronological 60/20/20 split), one model per
-mode, all with seed 42 on the CPU. Test split: 3,768 logins, 133 abnormal.
-
-| Version | Mode | Precision | Recall | F1 | FPR | ROC-AUC | Training time |
+| Model | ROC-AUC | Precision | Recall | F1 | FPR | TP / FP / FN | Caught at a 2% budget |
 |---|---|---|---|---|---|---|---|
-| `v20261216-173837-bd75` | Isolation Forest only | 0.962 | 0.759 | 0.849 | 0.11% | 0.991 | 2.3 s |
-| `v20261216-173844-b25c` | Autoencoder only | 0.992 | 0.880 | **0.932** | 0.03% | 0.972 | 6.9 s |
-| `v20261216-173834-277d` | Hybrid, with hyperparameter search (α = 0.05) | 0.923 | **0.895** | 0.908 | 0.28% | 0.983 | 17.7 s |
+| Isolation Forest | 0.981 | 0.24% | 46% | 0.0047 | 0.51% | 6 / 2,538 / 7 | 11 of 13 |
+| Autoencoder | 0.975 | 0.25% | 46% | 0.0051 | 0.47% | 6 / 2,354 / 7 | 7 of 13 |
+| **Hybrid (IF + AE, α = 0.5)** | **0.983** | 0.24% | 46% | 0.0047 | 0.51% | 6 / 2,539 / 7 | **12 of 13** |
 
-The tuned hybrid (`v20261216-173834-277d`) is the **active model**. Detection on the later, unseen month
-(`data/samples/future_logins.csv`, 6,123 logins, 185 abnormal, 5 Apr – 5 May):
+**LANL** (`v20261217-062252-d4fc`; no label-based tuning, validation has 1 attack; test = 631,878 logins, 37
+red-team logins):
 
-| Model | Precision | Recall | F1 | FPR | ROC-AUC | TP / FP / FN |
-|---|---|---|---|---|---|---|
-| Isolation Forest | 0.886 | 0.838 | 0.861 | 0.34% | 0.995 | 155 / 20 / 30 |
-| Isolation Forest, scikit-learn's own cut-off | 0.636 | 0.935 | 0.757 | 1.67% | 0.995 | 173 / 99 / 12 |
-| Autoencoder | 0.972 | 0.924 | 0.947 | 0.08% | 0.991 | 171 / 5 / 14 |
-| **Hybrid (IF + AE)** | 0.961 | **0.935** | **0.948** | 0.12% | 0.991 | 173 / 7 / 12 |
+| Model | ROC-AUC | Precision | Recall | F1 | FPR | TP / FP / FN | In the top 0.1% (632 logins) |
+|---|---|---|---|---|---|---|---|
+| Isolation Forest | **0.968** | 0.39% | 32% | 0.0078 | 0.48% | 12 / 3,030 / 25 | 8 |
+| Autoencoder | 0.928 | 0.34% | 19% | 0.0067 | 0.32% | 7 / 2,043 / 30 | 0 |
+| **Hybrid (IF + AE, α = 0.5)** | 0.949 | 0.39% | **38%** | 0.0078 | 0.56% | **14** / 3,537 / 23 | 8 |
 
-The Review level marked a further 48 logins (0.78%) for review, without changing the suspicious/normal decision.
+On later logins that contain no labelled attack the models flag 0.44% (RBA, 965k logins, 3 months) and 0.65% (LANL,
+4.3M logins, 4 weeks), close to the 0.5% budget, so the thresholds hold on unseen data.
 
-Conclusion: the hybrid clearly beats the Isolation Forest and roughly matches the autoencoder. It was best on the
-unseen month (F1 0.948 against 0.947) and second on the test split (0.908 against 0.932), where the hyperparameter
-search chose settings that ranked validation better but generalised slightly worse. With 133 and 185 abnormal logins,
-a few logins either way move F1 by about 0.01. The difference between a threshold chosen on validation and
-scikit-learn's own cut-off (F1 0.861 against 0.757) shows why section 6.2 asks for validated thresholds.
+**What these numbers mean.**
 
-GPU check, same day, with the same pipeline and data: training the autoencoder on the 40-core Metal GPU took 7.0–9.9 s
-against 3.6 s on the CPU, and reached autoencoder F1 0.667 and hybrid F1 0.837 against 0.936 for both on the CPU. The
-models therefore train on the CPU (see "Hardware" in section 6).
+- **The ranking is strong.** A real attack scores higher than 95–98% of normal logins. The top 0.1% of LANL test
+  logins contains 216 times more red-team logins than chance; a 2% budget catches 12 of 13 RBA takeovers.
+- **Precision and F1 are low, and have to be.** Attacks are 1 in 38,296 logins (RBA) and 1 in 17,078 (LANL). A
+  perfect model alerting on 0.5% of logins could not exceed 0.5% and 1.2% precision. These alerts suit an automatic
+  step-up check (ask for a second factor), not manual review of each one. The classification means "unusual", not
+  "confirmed attack" (requirements, section 2.3).
+- **Does fusion help?** On RBA the hybrid is the best of the three by ROC-AUC and at the 2% budget, and equal at the
+  configured threshold. On LANL it catches the most attacks at the configured threshold (14 against 12 and 7) but its
+  ROC-AUC is below the Isolation Forest's. With 13 and 37 test attacks, differences of one or two attacks are within
+  chance: the hybrid is at least as good as the better single model on RBA and roughly level with it on LANL.
+- **Small test sets.** Recall is uncertain by about ±14 points on RBA and ±8 on LANL.
 
-Quality checks on this release: `make test-all` passed (ruff, mypy, bandit, ESLint, TypeScript; 295 backend tests at
+**Overfitting / underfitting** (`python scripts/fit_check.py <version>`; ROC-AUC train / validation / test):
+
+| | RBA | LANL (validation has 1 attack) |
+|---|---|---|
+| Isolation Forest | 0.967 / 0.956 / 0.981 | 0.992 / – / 0.968 |
+| Autoencoder | 0.955 / 0.913 / 0.975 | 0.979 / – / 0.928 |
+| Hybrid | 0.971 / 0.915 / 0.983 | 0.990 / – / 0.949 |
+| Autoencoder loss, train / validation | 0.0194 / 0.0184 | 0.172 / 0.152 |
+
+RBA shows no sign of either. On LANL the autoencoder's validation loss is below its training loss (no
+memorisation), but all three models lose 0.02–0.05 ROC-AUC from train to test, because the attack itself changes
+during the 30 days (docs/DATASET_LANL.md, section 6).
+
+**How the models got here.** With every signal switched on, both data sets gave weak models (test ROC-AUC 0.76 on
+RBA; 3 of 37 LANL attacks caught at a 1% budget), because signals that carry no information in a data set drown the
+ones that do. Three changes, each found on training and validation data only, fixed that:
+
+1. **Use the signals the data supports** (`features.exclude`): on RBA, country rarity, new country, travel speed and
+   device rarity; its IPs and user agents were regenerated by the data set's authors and act as noise.
+2. **A new signal, device fan-out** (`features.device_fanout`): how many other accounts signed in from the same
+   machine in 24 hours. It is what gives the LANL red team away.
+3. **A bottleneck narrower than the input**: with 3–4 input signals the autoencoder needs 1–2 latent units, or it
+   copies attacks as well as it copies normal logins.
+
+**Hyperparameter search** (`tuning.enabled`, CLI `--tune`, dashboard "Hyperparameter search") fits each candidate on
+train and scores it on labelled validation rows; the test split is never used. On RBA it tried 8 Isolation Forest
+settings (validation ROC-AUC 0.932–0.956) and 6 autoencoders (0.815–0.923). Each model's report lists every
+candidate and its score.
+
+**Review level.** Besides alerts, logins at an hour the user almost never uses go to a separate Review list
+(section 6). On the test splits it marked 4,419 logins (RBA) and 2,901 (LANL) and none of the attacks the alert
+missed: these attacks are not off-hours logins, so on this data it adds review work without catching anything.
+
+See [docs/UX_TESTING.md](docs/UX_TESTING.md) for the persona and UI/UX test and
+[docs/PROBLEM_STATEMENT.md](docs/PROBLEM_STATEMENT.md) for the audit of the problem statement against the code.
+`docs/EXPERIMENTS.md` records earlier ablations on generated data that shaped the defaults (score normalisation,
+standardised autoencoder error); it is a design record, not evidence of how well the models detect real attacks.
+No accuracy is guaranteed in advance (requirements, section 11).
+
+**Speed on real data (Apple M5 Max, CPU).** RBA: training with the hyperparameter search 7.6 min for 3.3M logins,
+scoring 965k later logins 2.6 min. LANL: training 7.1 min for 4.2M logins, scoring 4.3M later logins 4.9 min. Two
+things had to be fixed to get there and to keep the dashboard responsive (requirements 9.1): the short-window login
+count was quadratic for accounts with thousands of logins a day (LANL feature extraction: 37 min → about 3 min, same
+features), and the Overview recomputed its charts from every result row on each visit (5–28 s per run). A run's
+results never change, so they are now computed once when the run is stored (then about 3 ms); the model page reads
+`metadata.json` instead of loading the 753 MB model (51 s → 3 ms). Opening **User baselines** for the RBA model still
+takes about 50 s the first time after a server start, because that screen needs the baselines themselves.
+
+Quality checks on this release: `make test-all` passed (ruff, mypy, bandit, ESLint, TypeScript; 306 backend tests at
 95% coverage, 44 component tests, 10 browser tests) and `make audit` found no known vulnerabilities.
 
 ---
@@ -503,13 +533,15 @@ Feature options worth knowing for real data (all under `features`):
 |---|---|---|
 | `min_history` | 5 | prior logins before a user's personal baseline is trusted; below it, personal novelty features are neutral |
 | `population_features` | off | add country / device rarity across all earlier logins, which needs no personal history |
-| `exclude` | `[]` | drop features by name or group: `group:time`, `group:failure`, `group:session`, `group:population` |
+| `device_fanout` | off | add `device_users_long_window`; only for data whose device column identifies one machine (hostname, device id) |
+| `exclude` | `[]` | drop features by name or group: `group:time`, `group:failure`, `group:session`, `group:population`, `group:ip`, `group:browser`, `group:device`, `group:fanout` |
 | `include_categorical` | on | one-hot device / browser in addition to the novelty features |
 
 `fusion.alert_rate` (default off) sets every alert threshold to flag that share of validation logins instead of
 maximising `threshold_metric`; use it when there are too few labelled attacks for a stable F1 optimum.
 
-`configs/rba.json` is a ready-made preset for data where most users have little history (CLI: `train --config`;
+`configs/rba_tuned.json` and `configs/lanl.json` are the presets of the two delivered models (section 7).
+`configs/rba.json` is the first, broader preset for data where most users have little history (CLI: `train --config`;
 dashboard: Models → Feature signals → "Thin user history"). Uploads where most logins have little history get a
 warning that points to it.
 See docs/DATASET_RBA.md for why each setting is there.

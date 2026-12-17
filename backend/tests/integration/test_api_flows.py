@@ -267,6 +267,60 @@ def test_deleting_a_dataset_removes_its_runs(client, env):
     assert client.delete(f"/api/datasets/{extra['id']}", headers=H).status_code == 404
 
 
+def test_run_dashboard_is_built_once_stored_and_removed_with_the_run(client, env, monkeypatch):
+    """A run's results never change, so its Overview data is computed when the run is stored and then read back."""
+    import json
+
+    from app.core import db
+    from app.services import analytics
+    extra = client.post("/api/datasets/sample", headers=H, json={"n_users": 10, "days": 8, "seed": 5, "name": "dash"}).json()["dataset"]
+    run = client.post("/api/detections", headers=H, json={"dataset_id": extra["id"]}).json()
+    with db.session() as conn:
+        stored = conn.execute("SELECT version, payload FROM run_dashboards WHERE run_id = ?", (run["id"],)).fetchone()
+    assert stored is not None and stored["version"] == analytics.DASHBOARD_VERSION   # built when the run was stored
+    fresh = json.loads(json.dumps(analytics.build_dashboard(run["id"]), default=str))
+    assert json.loads(stored["payload"]) == fresh                                    # the stored copy is the real thing
+
+    def fail(_run_id):
+        raise AssertionError("the dashboard was rebuilt although a stored copy exists")
+    monkeypatch.setattr(analytics, "build_dashboard", fail)
+    served = client.get(f"/api/detections/{run['id']}/dashboard", headers=H)
+    assert served.status_code == 200 and served.json() == fresh
+    monkeypatch.undo()
+
+    with db.session() as conn:   # a copy written by another version of the code is rebuilt, not served
+        conn.execute("UPDATE run_dashboards SET version = ?, payload = ? WHERE run_id = ?",
+                     (analytics.DASHBOARD_VERSION + 1, json.dumps({"stale": True}), run["id"]))
+    assert client.get(f"/api/detections/{run['id']}/dashboard", headers=H).json() == fresh
+
+    assert client.delete(f"/api/datasets/{extra['id']}", headers=H).status_code == 204
+    with db.session() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM run_dashboards WHERE run_id = ?", (run["id"],)).fetchone()[0] == 0
+    assert client.get(f"/api/detections/{run['id']}/dashboard", headers=H).status_code == 404
+
+
+def test_model_details_do_not_load_the_model(client, env, monkeypatch):
+    """The model page needs metadata.json only; unpickling every user's baseline for it took 51 s on real data."""
+    from app.services import runs
+    expected = client.get(f"/api/models/{env['version']}", headers=H).json()["metadata"]
+    with runs._cache_lock:
+        runs._bundle_cache.clear()
+
+    def fail(_version):
+        raise AssertionError("the model bundle was loaded to read its metadata")
+    monkeypatch.setattr(runs, "load_bundle", fail)
+    got = client.get(f"/api/models/{env['version']}", headers=H)
+    assert got.status_code == 200 and got.json()["metadata"] == expected
+    assert client.get(f"/api/models/{env['version']}/evaluation", headers=H).status_code == 200
+
+
+def test_summary_counts_the_stored_login_records(client, env):
+    from app.core import db
+    with db.session() as conn:
+        real = conn.execute("SELECT COUNT(*) FROM login_records").fetchone()[0]
+    assert client.get("/api/summary", headers=H).json()["counts"]["login_records"] == real
+
+
 def test_unknown_api_paths_answer_json_404(client):
     """A mistyped /api address must give API clients a JSON error, not the dashboard's HTML "page not found"."""
     for method, url in (("GET", "/api/nonexistent"), ("GET", "/api/models/v1/nope/deeper"), ("POST", "/api/runs"),

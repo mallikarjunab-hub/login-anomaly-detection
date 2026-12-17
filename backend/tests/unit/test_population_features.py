@@ -87,6 +87,23 @@ class TestExclusions:
         assert expand_exclusions(["group:failure"]) == FEATURE_GROUPS["failure"]
         assert expand_exclusions(["hour_sin", "group:population"]) == {"hour_sin"} | FEATURE_GROUPS["population"]
 
+    def test_attribute_groups_cover_only_personal_signals_of_that_attribute(self):
+        from app.features.extractor import DEVICE_FANOUT_FEATURES, FEATURE_SPECS, POPULATION_FEATURES
+        for group, attribute in (("ip", "ip_address"), ("browser", "browser"), ("device", "device")):
+            personal = {n for n, a in FEATURE_SPECS.items() if a == attribute} - POPULATION_FEATURES - DEVICE_FANOUT_FEATURES
+            assert FEATURE_GROUPS[group] == personal
+
+    def test_rba_preset_keeps_the_four_location_and_device_rarity_signals(self):
+        import json
+        from pathlib import Path
+
+        from app.config import TrainingConfig
+        from app.features.extractor import ContextFeatureExtractor
+        cfg = TrainingConfig(**json.loads((Path(__file__).resolve().parents[3] / "configs" / "rba_tuned.json").read_text()))
+        ex = ContextFeatureExtractor(cfg.features, ["ip_address", "location", "device", "browser", "login_status"])
+        assert set(ex.feature_names) == {"country_new", "location_change_speed", "country_global_rarity", "device_global_rarity"}
+        assert cfg.split.train == 0.70 and cfg.split.validation == 0.15 and cfg.tuning.enabled
+
     @pytest.mark.parametrize("bad", ["group:nope", "not_a_feature"])
     def test_unknown_items_are_rejected(self, bad):
         with pytest.raises(ValueError):
@@ -122,3 +139,69 @@ def test_reasons_mention_rare_country_and_device():
     assert any("country seen in only less than 0.1%" in x for x in r[0])
     assert any("device type seen in only 4.0%" in x for x in r[0])
     assert r[1] == []
+
+
+class TestDeviceFanout:
+    """device_users_long_window: other accounts that logged in from the same device within the long window."""
+
+    @staticmethod
+    def _records(rows):
+        return pd.DataFrame([{"user_token": u, "ts": pd.Timestamp(t), "device": d, "login_success": 1} for u, t, d in rows])
+
+    def _values(self, rows, **cfg):
+        ex = ContextFeatureExtractor(FeatureConfig(device_fanout=True, **cfg), ["device", "login_status"])
+        return ex, ex.transform(self._records(rows))["device_users_long_window"].tolist()
+
+    def test_is_opt_in(self):
+        assert not FeatureConfig().device_fanout
+        assert "device_users_long_window" not in ContextFeatureExtractor(FeatureConfig(), ["device"]).feature_names
+        assert "device_users_long_window" in ContextFeatureExtractor(FeatureConfig(device_fanout=True), ["device"]).feature_names
+        assert "device_users_long_window" not in ContextFeatureExtractor(
+            FeatureConfig(device_fanout=True, exclude=["group:fanout"]), ["device"]).feature_names
+
+    def test_counts_distinct_other_accounts_and_ignores_the_users_own_logins(self):
+        import math
+        _, v = self._values([
+            ("alice", "2021-03-01 09:00", "pc-1"),    # nobody before
+            ("alice", "2021-03-01 09:05", "pc-1"),    # only herself
+            ("bob", "2021-03-01 09:10", "pc-1"),      # alice
+            ("carol", "2021-03-01 09:20", "pc-1"),    # alice, bob
+            ("alice", "2021-03-01 09:30", "pc-1"),    # bob, carol (not herself)
+            ("dave", "2021-03-01 09:40", "pc-2"),     # another device: nobody
+        ])
+        assert v == pytest.approx([0.0, 0.0, math.log1p(1), math.log1p(2), math.log1p(2), 0.0])
+
+    def test_accounts_leave_the_count_after_the_long_window(self):
+        import math
+        _, v = self._values([
+            ("alice", "2021-03-01 09:00", "pc-1"),
+            ("bob", "2021-03-01 10:00", "pc-1"),
+            ("carol", "2021-03-02 09:30", "pc-1"),    # alice is 24.5 h old: only bob remains
+            ("dave", "2021-03-03 12:00", "pc-1"),     # everyone is older than 24 h
+        ])
+        assert v == pytest.approx([0.0, math.log1p(1), math.log1p(1), 0.0])
+
+    def test_is_causal_and_continues_from_the_saved_state(self):
+        rows = [(f"u{i % 7}", f"2021-03-01 {9 + i // 12:02d}:{(i * 5) % 60:02d}", f"pc-{i % 3}") for i in range(60)]
+        _, whole = self._values(rows)
+        ex, first = self._values(rows[:40])
+        later = ex.transform(self._records(rows[40:]), update_state=False)["device_users_long_window"].tolist()
+        again = ex.transform(self._records(rows[40:]), update_state=False)["device_users_long_window"].tolist()
+        assert first + later == pytest.approx(whole)   # earlier values do not depend on later rows
+        assert later == again                           # scoring without update_state leaves the state untouched
+
+    def test_models_saved_before_schema_v4_still_load(self):
+        ex = ContextFeatureExtractor(FeatureConfig(), ["device"])
+        state = dict(ex.__dict__)
+        del state["device_recent"], state["device_recent_users"]
+        old = ContextFeatureExtractor.__new__(ContextFeatureExtractor)
+        old.__setstate__(state)
+        assert old.device_recent == {} and old.device_recent_users == {}
+        old.transform(self._records([("alice", "2021-03-01 09:00", "pc-1")]))
+
+    def test_reason_names_the_number_of_other_accounts(self):
+        import math
+
+        from app.pipeline.explain import contextual_reasons
+        reasons = contextual_reasons(pd.DataFrame([{"history_status": "established", "device_users_long_window": math.log1p(6)}]))[0]
+        assert any("6 other accounts" in r for r in reasons)
